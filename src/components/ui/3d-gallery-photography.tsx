@@ -1,7 +1,7 @@
 'use client';
 
 import type React from 'react';
-import { useRef, useMemo, useCallback, useState, useEffect } from 'react';
+import { useRef, useMemo, useCallback, useState, useEffect, Suspense } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useTexture, useVideoTexture } from '@react-three/drei';
 import * as THREE from 'three';
@@ -309,7 +309,10 @@ function GalleryScene({
 	const handleWheel = useCallback(
 		(event: WheelEvent) => {
 			event.preventDefault();
-			setScrollVelocity((prev) => prev + event.deltaY * 0.01 * speed);
+			setScrollVelocity((prev) => {
+				const next = prev + event.deltaY * 0.01 * speed;
+				return Math.max(-15, Math.min(15, next));
+			});
 			setAutoPlay(false);
 			lastInteraction.current = Date.now();
 		},
@@ -349,9 +352,10 @@ function GalleryScene({
 			const handleTouchMove = (e: TouchEvent) => {
 				const touchY = e.touches[0].clientY;
 				const deltaY = touchStartY - touchY;
-				// Using X delta too for horizontal swipe if preferred, but vertical scroll seems to be the main mechanism
-				// Let's use simple vertical scroll emulation
-				setScrollVelocity((prev) => prev + deltaY * 0.05 * speed);
+				setScrollVelocity((prev) => {
+					const next = prev + deltaY * 0.05 * speed;
+					return Math.max(-15, Math.min(15, next));
+				});
 				touchStartY = touchY;
 				e.preventDefault(); // Prevent default scroll
 			};
@@ -499,13 +503,14 @@ function GalleryScene({
 				const baseScale = isMobile ? 1.1 : 2.5;
 
 				return (
-					<MediaPlane
-						key={plane.index}
-						src={src}
-						position={[plane.x, plane.y, worldZ]}
-						baseScale={baseScale}
-						material={material}
-					/>
+					<Suspense key={`${plane.index}-${src}`} fallback={null}>
+						<MediaPlane
+							src={src}
+							position={[plane.x, plane.y, worldZ]}
+							baseScale={baseScale}
+							material={material}
+						/>
+					</Suspense>
 				);
 			})}
 		</>

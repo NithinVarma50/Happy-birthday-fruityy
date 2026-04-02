@@ -26,9 +26,19 @@ export function ParticleSphere({ images }: ParticleSphereProps) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    const loader = new THREE.TextureLoader()
-    const loadedTextures: THREE.Texture[] = []
-    let loadedCount = 0
+    const loader = new THREE.TextureLoader();
+    const loadedTextures: string[] = []; // track so we can dispose
+    
+    // Set some initial transparent/placeholder textures to fill the array length
+    // so orbitingImages mapping works immediately
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    const placeholderTexture = new THREE.CanvasTexture(canvas);
+    
+    const initialTextures = new Array(images.length).fill(placeholderTexture);
+    setTextures(initialTextures);
+    setLoading(false); // Enable rendering immediately!
 
     images.forEach((src, index) => {
       const isVideo = src.toLowerCase().endsWith('.mp4') || src.toLowerCase().endsWith('.webm');
@@ -40,51 +50,55 @@ export function ParticleSphere({ images }: ParticleSphereProps) {
         video.muted = true;
         video.playsInline = true;
         video.autoplay = true;
-        video.play().catch(e => console.error("Auto-play failed", e));
+        // Don't wait for play to resolve before creating texture
+        video.play().catch(e => console.warn("Auto-play failed", e));
         
         const texture = new THREE.VideoTexture(video);
-        loadedTextures[index] = texture;
-        loadedCount++;
-        if (loadedCount === images.length) {
-          setTextures(loadedTextures);
-          setLoading(false);
-        }
+        setTextures(prev => {
+          const next = [...prev];
+          next[index] = texture;
+          return next;
+        });
       } else {
         loader.load(
           src,
           (texture) => {
-            loadedTextures[index] = texture
-            loadedCount++
-            if (loadedCount === images.length) {
-              setTextures(loadedTextures)
-              setLoading(false)
-            }
+            setTextures(prev => {
+              const next = [...prev];
+              next[index] = texture;
+              return next;
+            });
           },
           undefined,
           () => {
-            const canvas = document.createElement('canvas')
-            canvas.width = 64
-            canvas.height = 64
-            const ctx = canvas.getContext('2d')
-            if (ctx) {
-              ctx.fillStyle = '#d4a853'
-              ctx.fillRect(0, 0, 64, 64)
-            }
-            loadedTextures[index] = new THREE.CanvasTexture(canvas)
-            loadedCount++
-            if (loadedCount === images.length) {
-              setTextures(loadedTextures)
-              setLoading(false)
-            }
+             // Fallback for failed image
+             const errCanvas = document.createElement('canvas');
+             errCanvas.width = 64; errCanvas.height = 64;
+             const ctx = errCanvas.getContext('2d');
+             if (ctx) {
+               ctx.fillStyle = '#d4a853';
+               ctx.fillRect(0, 0, 64, 64);
+             }
+             setTextures(prev => {
+               const next = [...prev];
+               next[index] = new THREE.CanvasTexture(errCanvas);
+               return next;
+             });
           }
-        )
+        );
       }
-    })
+    });
 
     return () => {
-      loadedTextures.forEach(t => t?.dispose())
-    }
-  }, [images])
+      setTextures(current => {
+        current.forEach(t => {
+          if (t !== placeholderTexture) t.dispose();
+        });
+        return [];
+      });
+      placeholderTexture.dispose();
+    };
+  }, [images]);
 
   const particles = useMemo(() => {
     const particles = []
